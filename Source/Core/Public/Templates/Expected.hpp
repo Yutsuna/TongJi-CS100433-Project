@@ -545,6 +545,15 @@ namespace Internal
     [[maybe_unused]] auto &&Var =                                                                                                \
         Lumina::Internal::UnpackExpected( std::forward<decltype( Var##_luminaExpected_ )>( Var##_luminaExpected_ ) )
 
+#define LUMINA_EXPECT_WITH( Var, Expr, Err )                                                                                     \
+    auto &&Var##_luminaExpected_ = ( Expr );                                                                                     \
+    if ( not Var##_luminaExpected_.HasValue() )                                                                                  \
+    {                                                                                                                            \
+        return Err;                                                                                                              \
+    }                                                                                                                            \
+    [[maybe_unused]] auto &&Var =                                                                                                \
+        Lumina::Internal::UnpackExpected( std::forward<decltype( Var##_luminaExpected_ )>( Var##_luminaExpected_ ) );
+
 #define LUMINA_TRY_EXPECT_ERROR( Expr )                                                                                          \
                                                                                                                                  \
     do                                                                                                                           \
