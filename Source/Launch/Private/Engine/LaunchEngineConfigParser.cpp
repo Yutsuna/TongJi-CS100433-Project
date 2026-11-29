@@ -17,7 +17,6 @@
 #include <cmath>
 #include <type_traits>
 
-
 /**
  * Private
  */

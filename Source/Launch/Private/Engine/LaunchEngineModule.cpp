@@ -4,7 +4,9 @@
  */
 
 #include <Core/CoreDefinitions.hpp>
+
 #include <Engine/LaunchEngineModule.hpp>
+#include <Engine/Modules/LaunchWindowModule.hpp>
 
 #include <Memory/Span.hpp>
 #include <Templates/Array.hpp>
@@ -30,11 +32,9 @@ void Lumina::Launch::IEngineModule::Tick ( Float64 LUMINA_UNUSED InDeltaSeconds,
 
 Lumina::TSpan<const Lumina::Launch::FModuleDescriptor> Lumina::Launch::GetEngineModules () noexcept
 {
-    return {};
-    //static constexpr TArray<FModuleDescriptor, 2> Modules = {
-    //    FModuleDescriptor{ .Name = "Application", .Create = &MakeApplicationModule },
-    //    FModuleDescriptor{ .Name = "Window", .Create = &MakeWindowModule },
-    //};
-//
-    //return Modules;
+    static constexpr TArray<FModuleDescriptor, 1> Modules = {
+        FModuleDescriptor{ .Name = "Window", .Create = &MakeWindowMModule },
+    };
+
+    return Modules;
 }
