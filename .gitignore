@@ -5,7 +5,6 @@ cache/
 .zed/
 Build/
 __pycache__/
-ThirdParty/
 result
 compile_commands.json
 Lumina
