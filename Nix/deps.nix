@@ -2,6 +2,9 @@
   pkgs,
   ...
 }:
+let
+  bIsLinux = pkgs.stdenv.hostPlatform.isLinux;
+in
 {
   nativeBuildInputs =
     with pkgs;
@@ -11,16 +14,23 @@
       meson
       ninja
       pkg-config
+      shaderc
+      spirv-cross
+      spirv-tools
     ]
-    ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+    ++ lib.optionals bIsLinux [
       mold
       mesa
+      libglvnd
     ];
 
   buildInputs = with pkgs; [
-    glm
-    glfw
-    imgui
+    sdl3
+    vulkan-loader
+    vulkan-headers
+  ] ++ lib.optionals bIsLinux [
+    libglvnd
+    mesa
   ];
 
   devInputs = with pkgs; [
@@ -30,7 +40,8 @@
     jq
     nil
     nixd
+    vulkan-tools
+    vulkan-validation-layers
     muon
   ];
-
 }

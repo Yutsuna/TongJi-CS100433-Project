@@ -1,0 +1,3 @@
+[submodule "ThirdParty/LumenEngine"]
+	path = ThirdParty/LumenEngine
+	url = git@github.com:Yutsuna/LumenEngine.git

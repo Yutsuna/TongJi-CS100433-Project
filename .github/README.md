@@ -31,9 +31,6 @@ where:
 - All ray tracing executes in compute shaders on the GPU
 - The surrounding pipeline is built on an actor system with work stealing schedulers and
 lock-free mailboxes
-- The user can interact live via ImGui panel, tweak lights, camera and renderer parameters
-update without restarting via messages, and the progressive accumulation buffer adapts in
-real time.
 - Measured evidence of parallelism such as samples/sec and frame time scaling as a function
 of worker-thread count, plus per-tile timing heatmaps rendered live.
 
@@ -46,8 +43,6 @@ The Scope of the project
 - Camera with user interactions and tweaks (FOV, depth of field, exposure).
 - Actor model pipeline with tile queue workers, triple-buffered snapshot handoff to the
 render thread.
-- ImGui parameter panel with debug views (BVH depth, normals, material-only, per-tile
-timing heatmap)
 
 ## Related CG techniques
 
@@ -62,7 +57,6 @@ actors communicating exclusively via asynchronous messages, scheduled on a work-
 thread pool.
 - Language & Norm: C++26, Epic Game’s Unreal Engine coding norm [5].
 - Dependencies: managed with nix to ensure reproductible environment and build [6].
-- Authorized dependencies that nix will fetch: gcc16, gnumake, GLFW3, glm, GLSL, imGUI.
 
 ## References
 1. J. T. Kajiya, "The Rendering Equation," SIGGRAPH '86, 1986, pp. 143–150.
