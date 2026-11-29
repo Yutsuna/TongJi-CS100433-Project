@@ -2,6 +2,10 @@
   description = "TongJi-CS100433-Project";
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    lumen-engine = {
+      url = "github:Yutsuna/LumenEngine/Fix/156-lumen-nix-build-scope";
+      flake = false;
+    };
   };
 
   outputs =
