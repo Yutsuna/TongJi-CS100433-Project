@@ -68,7 +68,7 @@ function Invoke-LumenSetup
 
     if (-not $RepoRoot)
     {
-        $RepoRoot = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '../../..')).Path
+        $RepoRoot = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '../../../..')).Path
     }
 
     $toolchain = [LumenToolchain]::new($RepoRoot, $LumenConfig)
