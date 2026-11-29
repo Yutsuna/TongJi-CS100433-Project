@@ -20,8 +20,8 @@ namespace
 Lumen::TExpected<Lumen::FString, Lumen::FRenderExtensionError> LoadShader ( const Lumen::FStringView InFilename ) noexcept
 {
     constexpr const Lumen::AnsiChar *Roots[] = {
-        "Examples/Lumina/Shaders",       "../Examples/Lumina/Shaders",
-        "../../Examples/Lumina/Shaders", "../../../Examples/Lumina/Shaders",
+        "Source/Shaders",       "../Source/Shaders",
+        "../../Source/Shaders", "../../../Source/Shaders",
 #if defined( LUMINA_SHADER_INSTALL_DIR )
         LUMINA_SHADER_INSTALL_DIR,
 #endif
