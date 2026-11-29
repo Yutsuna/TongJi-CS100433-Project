@@ -8,3 +8,4 @@ __pycache__/
 result
 compile_commands.json
 Lumina
+.wraplock

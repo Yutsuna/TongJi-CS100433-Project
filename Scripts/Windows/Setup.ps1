@@ -30,7 +30,7 @@ WHAT IT DOES
      The script then WAITS until you type 'exit'. This is normal.
 
 USAGE
-  .\Windows\Setup.ps1 [-Command <cmd>] [-Status] [-Update] [-Force]
+  .\Scripts\Windows\Setup.ps1 [-Command <cmd>] [-Status] [-Update] [-Force]
                       [-Isolated] [-NoShell] [-Help]
 
 OPTIONS
@@ -44,11 +44,11 @@ OPTIONS
   -Help           Show this help
 
 EXAMPLES
-  .\Windows\Setup.ps1                          Install if needed + open dev shell
-  .\Windows\Setup.ps1 -NoShell                 Install only
-  .\Windows\Setup.ps1 -Status                  List packages
-  .\Windows\Setup.ps1 -Update -NoShell         Update + install only
-  .\Windows\Setup.ps1 -Command "meson setup build"
+  .\Scripts\Windows\Setup.ps1                          Install if needed + open dev shell
+  .\Scripts\Windows\Setup.ps1 -NoShell                 Install only
+  .\Scripts\Windows\Setup.ps1 -Status                  List packages
+  .\Scripts\Windows\Setup.ps1 -Update -NoShell         Update + install only
+  .\Scripts\Windows\Setup.ps1 -Command "meson setup build"
 
 '@
     return
@@ -56,7 +56,7 @@ EXAMPLES
 
 Import-Module (Join-Path -Path $PSScriptRoot -ChildPath 'LumenDeps/LumenDeps.psd1') -Force
 
-$repoRoot = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '..')).Path
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath '../..')).Path
 
 $invokeArgs = @{ RepoRoot = $repoRoot }
 foreach ($k in $PSBoundParameters.Keys)
