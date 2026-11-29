@@ -1,9 +1,11 @@
-/// @file Main.cpp
-/// @brief Entry-point
+/**
+ * @file Main.cpp
+ * @brief App module entry-point.
+ */
 
-#include <Core/CoreTypes.hpp>
+#include <Engine/LaunchEngine.hpp>
 
-Lumina::Int32 main()
+Lumina::Int32 main ( const Lumina::Int32 Argc, const Lumina::AnsiChar *Argv[] )
 {
-    return 0;
+    return Lumina::Launch::GuardedMain( Argc, Argv );
 }
