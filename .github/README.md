@@ -71,12 +71,45 @@ IJCAI '73, 1973, pp. 235–245. https://dl.acm.org/doi/10.5555/1624775.1624804
 
 ## How to build
 
-This repository uses C++26 reflections. First, Install dependencies and build automatically using [**nix**](https://nixos.org/).
+### If you are on `Linux`:
+
+Install dependencies and build automatically using [**nix**](https://nixos.org/).
 ```bash
 nix build
 ```
 
-Or manually install dependencies (or use `nix develop`) and build with [**gnumake**](https://www.gnu.org/software/make/).
+Or manually install dependencies (or use `nix develop`)
 ```bash
-make
+nix develop
 ```
+
+Then create the build directories.
+```bash
+./Scripts/Linux/BuildMeson.bash
+```
+
+Now you can build the objects using Ninja:
+```bash
+ninja -C Build-Release
+```
+
+---
+
+### If you are on `Windows`:
+
+Install dependencies using [**PowerShell**](https://learn.microsoft.com/en-us/powershell/)
+```bash
+.\Scripts\Windows\Setup.ps1
+```
+
+Inside the PowerShell dev shell, you can create the build directories
+```bash
+.\Scripts\Windows\BuildMeson.ps1
+```
+
+Now you can build the objects using Ninja:
+```bash
+ninja -C Build-Release
+```
+
+---
