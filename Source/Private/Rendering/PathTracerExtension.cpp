@@ -7,10 +7,7 @@
 
 #include <Rendering/PathTracerExtension.hpp>
 
-#include <Rendering/Passes/BloomBlurPass.hpp>
-#include <Rendering/Passes/BloomExtractPass.hpp>
-#include <Rendering/Passes/DisplayPass.hpp>
-#include <Rendering/Passes/PathTracePass.hpp>
+#include <Rendering/Passes/FullscreenPass.hpp>
 
 /**
  * Public
@@ -64,16 +61,16 @@ Lumen::FLuminaPathTracerExtension::Record ( const FRenderFrameExtensionContext &
     TUniquePtr<IRenderCompiledFrame> Compiled;
     LUMEN_TRY_EXPECT_ERROR( Graph.Declare( Resources, InContext.TargetTexture, ReadIndex, WriteIndex, Compiled ) );
 
-    LUMEN_TRY_EXPECT_ERROR( FPathTracePass::Record( *Compiled, InContext.Encoder, FFrameGraph::PathTracePass,
-                                                    Library.GetPathTracePipeline(), Resources.GetPathTraceBinding( ReadIndex ),
-                                                    Resources.GetAccumulationView( WriteIndex ),
-                                                    Resources.GetAccumulationExtent(), PathConstants ) );
+    LUMEN_TRY_EXPECT_ERROR( FFullscreenPass::Record( *Compiled, InContext.Encoder, FFrameGraph::PathTracePass,
+                                                     Library.GetPathTracePipeline(), Resources.GetPathTraceBinding( ReadIndex ),
+                                                     Resources.GetAccumulationView( WriteIndex ),
+                                                     Resources.GetAccumulationExtent(), PathConstants ) );
     ++InContext.Status.DrawCallCount;
 
     LUMEN_TRY_EXPECT_ERROR(
-        FBloomExtractPass::Record( *Compiled, InContext.Encoder, FFrameGraph::BloomExtractPass, Library.GetBloomExtractPipeline(),
-                                   Resources.GetBloomExtractBinding( WriteIndex ), Resources.GetBloomView( 0U ),
-                                   Resources.GetBloomExtent(), NextSampleConstants ) );
+        FFullscreenPass::Record( *Compiled, InContext.Encoder, FFrameGraph::BloomExtractPass, Library.GetBloomExtractPipeline(),
+                                 Resources.GetBloomExtractBinding( WriteIndex ), Resources.GetBloomView( 0U ),
+                                 Resources.GetBloomExtent(), NextSampleConstants ) );
     ++InContext.Status.DrawCallCount;
 
     for ( UInt32 PassOrdinal = FFrameGraph::BlurHorizontal1; PassOrdinal <= FFrameGraph::BlurVertical2; ++PassOrdinal )
@@ -82,7 +79,7 @@ Lumen::FLuminaPathTracerExtension::Record ( const FRenderFrameExtensionContext &
         const Float32 Scale    = PassOrdinal <= FFrameGraph::BlurVertical1 ? 1.0F : 2.2F;
         const FPostProcessConstants Constants{ .Values = bHorizontal ? Maths::FVec4f( Scale, 0.0F, 0.0F, 0.0F )
                                                                      : Maths::FVec4f( 0.0F, Scale, 0.0F, 0.0F ) };
-        LUMEN_TRY_EXPECT_ERROR( FBloomBlurPass::Record(
+        LUMEN_TRY_EXPECT_ERROR( FFullscreenPass::Record(
             *Compiled, InContext.Encoder, PassOrdinal, Library.GetBloomBlurPipeline(),
             bHorizontal ? Resources.GetBlurHorizontalBinding() : Resources.GetBlurVerticalBinding(),
             bHorizontal ? Resources.GetBloomView( 1U ) : Resources.GetBloomView( 0U ), Resources.GetBloomExtent(), Constants ) );
@@ -92,9 +89,9 @@ Lumen::FLuminaPathTracerExtension::Record ( const FRenderFrameExtensionContext &
     const FPostProcessConstants DisplayConstants{
         .Values = Maths::FVec4f( static_cast<Float32>( SampleCount + 1ULL ), static_cast<Float32>( InContext.Extent.Width ),
                                  static_cast<Float32>( InContext.Extent.Height ), 0.0F ) };
-    LUMEN_TRY_EXPECT_ERROR( FDisplayPass::Record( *Compiled, InContext.Encoder, FFrameGraph::DisplayPass,
-                                                  Library.GetDisplayPipeline(), Resources.GetDisplayBinding( WriteIndex ),
-                                                  InContext.TargetView, InContext.Extent, DisplayConstants ) );
+    LUMEN_TRY_EXPECT_ERROR( FFullscreenPass::Record( *Compiled, InContext.Encoder, FFrameGraph::DisplayPass,
+                                                     Library.GetDisplayPipeline(), Resources.GetDisplayBinding( WriteIndex ),
+                                                     InContext.TargetView, InContext.Extent, DisplayConstants ) );
     ++InContext.Status.DrawCallCount;
     return {};
 }

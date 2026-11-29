@@ -10,6 +10,7 @@ install_data(
     'Shaders/BloomExtract.frag',
     'Shaders/BloomBlur.frag',
     'Shaders/Display.frag',
+    'Shaders/PostProcessCommon.glsl',
     install_dir : LuminaShaderInstallDir,
 )
 

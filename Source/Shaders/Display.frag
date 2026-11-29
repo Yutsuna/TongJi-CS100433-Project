@@ -1,38 +1,53 @@
+/**
+ * @file Display.frag
+ * @brief Display tonemapping shader for the post-processing pipeline.
+ */
+
 #version 460 core
+#include "PostProcessCommon.glsl"
 
-layout(binding = 0) uniform sampler2D uAccumTex;
-layout(binding = 1) uniform sampler2D uBloomTex;
-layout(std140, binding = 0) uniform UniformBlock0
+layout( binding = 0 ) uniform sampler2D AccumTexture;
+layout( binding = 1 ) uniform sampler2D BloomTexture;
+
+/**
+ * @brief ACES Filmictone mapper approximation
+ *
+ * INFO: Preserves contrast andcolor fideliity while avoiding harsh clipping.
+ */
+vec3 AcesFilmic( vec3 InColor )
 {
-    vec4 uSampleOutput;
-};
+    const float CoeffA = 2.51;
+    const float CoeffB = 0.03;
+    const float CoeffC = 2.43;
+    const float CoeffD = 0.59;
+    const float CoeffE = 0.14;
 
-out vec4 fragColor;
-
-const float EXPOSURE = 1.15;
-const float INV_GAMMA = 1.0 / 2.2;
-const float BLOOM_INTENSITY = 0.42;
-
-vec3 acesFilmic(vec3 x)
-{
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
-    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    return clamp( ( InColor * ( CoeffA * InColor + CoeffB ) ) / ( InColor * ( CoeffC * InColor + CoeffD ) + CoeffE ), 0.0, 1.0 );
 }
 
 void main()
 {
-    ivec2 texSize = textureSize(uAccumTex, 0);
-    vec2 uv = gl_FragCoord.xy / uSampleOutput.yz;
-    ivec2 pix = clamp(ivec2(uv * vec2(texSize)), ivec2(0), texSize - ivec2(1));
-    float invSamples = 1.0 / float(max(uint(uSampleOutput.x), 1u));
+    /**
+     * INFO: Get the full resolution, normalize fragment coords,
+     *       then convert UV to Texel in the HDR buffer
+     *       then inverse sample count for temporal averaging.
+     */
+    ivec2 TexSize    = textureSize( AccumTexture, 0 );
+    vec2 Uv          = gl_FragCoord.xy / Values.yz;
+    ivec2 Pixel      = MapUvToTexel( Uv, TexSize );
+    float InvSamples = ComputeInvSampleCount( Values.x );
 
-    vec3 hdrCenter = texelFetch(uAccumTex, pix, 0).rgb * invSamples * EXPOSURE;
-    vec3 bloom = texture(uBloomTex, uv).rgb * BLOOM_INTENSITY;
+    /**
+     * INFO: Fetch exposed HDR color from the accumulation buffer
+     *       then apply bloom and tonemapping.
+     */
+    vec3 HdrCenter = FetchExposedHdr( AccumTexture, Pixel, InvSamples );
+    vec3 Bloom     = texture( BloomTexture, Uv ).rgb * BloomIntensity;
+    vec3 Mapped    = AcesFilmic( HdrCenter + Bloom );
 
-    vec3 mapped = acesFilmic(hdrCenter + bloom);
-    fragColor = vec4(pow(mapped, vec3(INV_GAMMA)), 1.0);
+    /**
+     * INFO: Apply gamma correction for sRGB output.
+     *       TODO: maybe i should use hardware sRGB conversion for fast pow()
+     */
+    OutColor    = vec4( pow( Mapped, vec3( InvGamma ) ), 1.0 );
 }

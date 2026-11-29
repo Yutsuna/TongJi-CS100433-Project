@@ -1,380 +1,603 @@
 #version 460 core
 
-layout(binding = 0) uniform sampler2D uAccumTex;
-layout(std140, binding = 0) uniform UniformBlock0
+layout( binding = 0 ) uniform sampler2D AccumTexture;
+
+/**
+ * @layout std140
+ * @brief Global uniform block containing camera, resolution, and frame data.
+ *
+ * INFO: Layout uses std140 for predictable memory alignment.
+ */
+layout( std140, binding = 0 ) uniform UniformBlock0
 {
-    vec4 uResolutionFrame;
-    vec4 uCamPosition;
-    vec4 uCamForward;
-    vec4 uCamRight;
-    vec4 uCamUp;
-    vec4 uCameraParams;
+    vec4 ResolutionFrame;
+    vec4 CameraPosition;
+    vec4 CameraForward;
+    vec4 CameraRight;
+    vec4 CameraUp;
+    vec4 CameraParams;
 };
 
-out vec4 fragColor;
+out vec4 OutColor;
 
-const float PI = 3.14159265359;
-const float TWO_PI = 6.28318530718;
-const float INV_PI = 0.31830988618;
-const float RAY_EPS = 0.001;
-const float FAR_DIST = 1e6;
-const int MAX_BOUNCES = 8;
-const int RR_START_BOUNCE = 3;
-const int MAT_DIFFUSE = 0;
-const int MAT_METAL = 1;
-const int MAT_EMISSIVE = 2;
-const vec3 LIGHT_POS = vec3(2.25, 2.75, 0.85);
-const float LIGHT_RADIUS = 0.52;
-const vec3 LIGHT_EMISSION = vec3(38.0, 30.0, 21.0);
+/**
+ * Constants
+ */
 
+/** INFO: Mathematical constants */
+const float TwoPi            = 6.28318530718;
+const float InvPi            = 0.31830988618;
+
+/** INFO: Ray tracing limits and stability thresholds */
+const float RayEpsilon       = 0.001;  /**< Offset to avoid self-intersection */
+const float FarDistance      = 1e6;    /**< Maximum ray travel distance */
+const float MaxPlaneDistance = 2000.0; /**< Ground plane culling distance */
+
+/** INFO: Path tracing limits */
+const int MaxBounces         = 8; /**< Maximum ray bounces per sample */
+const int RrStartBounce      = 3; /**< Bounce index where Russian Roulette starts */
+
+/**
+ * Material System
+ */
+
+const int MaterialDiffuse  = 0; /**< Lambertian diffuse surface */
+const int MaterialMetal    = 1; /**< Rough metallic reflection */
+const int MaterialEmissive = 2; /**< Light-emitting surface */
+
+/**
+ * Scene Definition
+ */
+
+/** INFO: Point light properties */
+const vec3 LightPosition = vec3( 2.25, 2.75, 0.85 );
+const float LightRadius  = 0.52;
+const vec3 LightEmission = vec3( 38.0, 30.0, 21.0 ); /**< Warm light color */
+
+/**
+ * Random Number Generation
+ */
+
+const uint PcgMultiplier = 747796405u;
+const uint PcgIncrement  = 2891336453u;
+
+/**
+ * @struct Material
+ * @brief Material properties for path tracing
+ */
+struct Material
+{
+    vec3 Albedo;     /**< Base color */
+    vec3 Emission;   /**< Self-illumination */
+    float Roughness; /**< Surface roughness ( 0 = mirror, 1 = diffuse-like ) */
+    int Type;        /**< Material type identifier */
+};
+
+/**
+ * @struct Sphere
+ * @brief Sphere primitive for path tracing
+ */
+struct Sphere
+{
+    vec3 Center;
+    float Radius;
+    Material Surface;
+};
+
+/**
+ * @struct HitRecord
+ * @brief Ray hit information
+ */
 struct HitRecord
 {
-    float t;
-    vec3 pos;
-    vec3 normal;
-    vec3 albedo;
-    vec3 emission;
-    float roughness;
-    int matType;
+    float Distance;  /**< Distance along the ray */
+    vec3 Position;   /**< World-space hit point */
+    vec3 Normal;     /**< Surface normal at hit point */
+    Material Surface;/**< Material at hit point */
 };
 
-uint pcgHash(inout uint state)
+/**
+ * Scene Geometry
+ */
+
+const int OccluderSphereCount = 4; /**< Spheres that can cast shadows */
+const int TotalSphereCount    = 5; /**< Total spheres in the scene */
+
+/** INFO: Pre-defined scene objects */
+const Sphere SceneSpheres[TotalSphereCount] = Sphere[TotalSphereCount](
+    Sphere( vec3(  0.0,  1.0,   0.0  ), 1.0,         Material( vec3( 0.92, 0.94, 0.97 ), vec3( 0.0 ),     0.015, MaterialMetal ) ),
+    Sphere( vec3( -2.1,  0.76,  0.42 ), 0.76,        Material( vec3( 0.82, 0.27, 0.20 ), vec3( 0.0 ),     1.0,   MaterialDiffuse ) ),
+    Sphere( vec3(  2.0,  0.66, -0.35 ), 0.66,        Material( vec3( 0.94, 0.72, 0.34 ), vec3( 0.0 ),     0.14,  MaterialMetal ) ),
+    Sphere( vec3( -0.95, 0.46, -1.6  ), 0.46,        Material( vec3( 0.22, 0.44, 0.76 ), vec3( 0.0 ),     1.0,   MaterialDiffuse ) ),
+    Sphere( LightPosition,            LightRadius, Material( vec3( 0.0 ),              LightEmission, 0.0,   MaterialEmissive ) )
+ );
+
+/**
+ * Utility Functions
+ */
+
+/**
+ * @brief PCG hash function.
+ *
+ * @param InOutState Current RNG state.
+ * @return 32-bit unsigned integer hash.
+ */
+uint PcgHash( inout uint InOutState )
 {
-    uint prev = state * 747796405u + 2891336453u;
-    uint word = ((prev >> ((prev >> 28u) + 4u)) ^ prev) * 277803737u;
-    state = prev;
-    return (word >> 22u) ^ word;
+    uint Previous = InOutState * PcgMultiplier + PcgIncrement;
+    uint Word     = ( ( Previous >> ( ( Previous >> 28u ) + 4u ) ) ^ Previous ) * 277803737u;
+    InOutState    = Previous;
+    return ( Word >> 22u ) ^ Word;
 }
 
-uint initRng(uvec2 pixel, uint frame)
+/**
+ * @brief Initializes the RNG state based on pixel coordinate and frame index.
+ *
+ * @param InPixel Screen-space pixel coordinate.
+ * @param InFrame Current frame number.
+ *
+ * @return Initialized RNG state.
+ */
+uint InitRng( uvec2 InPixel, uint InFrame )
 {
-    uint state = pixel.x + pixel.y * 8192u;
-    pcgHash(state);
-    state ^= frame * 747796405u + 2891336453u;
-    return pcgHash(state);
+    uint State = InPixel.x + InPixel.y * 8192u;
+    PcgHash( State );
+    State ^= InFrame * PcgMultiplier + PcgIncrement;
+    return PcgHash( State );
 }
 
-float rand01(inout uint state)
+/**
+ * @brief Generates a random float in [0, 1 ).
+ *
+ * @param InOutState RNG state.
+ * @return Uniform random value.
+ */
+float Rand01( inout uint InOutState )
 {
-    return float(pcgHash(state)) / 4294967296.0;
+    return float( PcgHash( InOutState ) ) / 4294967296.0;
 }
 
-void buildOnb(vec3 n, out vec3 tangent, out vec3 bitangent)
+/**
+ * Sampling & Coordinate Frames
+ */
+
+/**
+ * @brief Builds an orthonormal basis from a normal vector.
+ *
+ * @param InNormal Input normal ( IMP: must be normalized ).
+ * @param OutTangent Output tangent vector.
+ * @param OutBitangent Output bitangent vector.
+ */
+void BuildOnb( vec3 InNormal, out vec3 OutTangent, out vec3 OutBitangent )
 {
-    if (n.z < -0.999999)
+    if ( InNormal.z < -0.999999 )
     {
-        tangent = vec3(0.0, -1.0, 0.0);
-        bitangent = vec3(-1.0, 0.0, 0.0);
+        OutTangent   = vec3( 0.0, -1.0, 0.0 );
+        OutBitangent = vec3( -1.0, 0.0, 0.0 );
     }
     else
     {
-        float a = 1.0 / (1.0 + n.z);
-        float b = -n.x * n.y * a;
-        tangent = vec3(1.0 - n.x * n.x * a, b, -n.x);
-        bitangent = vec3(b, 1.0 - n.y * n.y * a, -n.y);
+        float FactorA = 1.0 / ( 1.0 + InNormal.z );
+        float FactorB = -InNormal.x * InNormal.y * FactorA;
+        OutTangent    = vec3( 1.0 - InNormal.x * InNormal.x * FactorA, FactorB, -InNormal.x );
+        OutBitangent  = vec3( FactorB, 1.0 - InNormal.y * InNormal.y * FactorA, -InNormal.y );
     }
 }
 
-vec3 sampleCosineHemisphere(vec3 normal, inout uint rng)
+/**
+ * @brief Aligns a direction within a cone around an axis.
+ *
+ * @param InAxis Cone axis ( normalized ).
+ * @param InCosTheta Cosine of the cone angle.
+ * @param InPhi Azimuthal angle.
+ *
+ * @return Normalized direction within the cone.
+ */
+vec3 AlignConeDirection( vec3 InAxis, float InCosTheta, float InPhi )
 {
-    float r1 = rand01(rng);
-    float r2 = rand01(rng);
-    float phi = TWO_PI * r1;
-    float cosTheta = sqrt(r2);
-    float sinTheta = sqrt(max(0.0, 1.0 - r2));
-    vec3 t, b;
-    buildOnb(normal, t, b);
-    return normalize(t * (cos(phi) * sinTheta) + b * (sin(phi) * sinTheta) + normal * cosTheta);
+    vec3 Tangent;
+    vec3 Bitangent;
+    BuildOnb( InAxis, Tangent, Bitangent );
+    float SinTheta = sqrt( max( 0.0, 1.0 - InCosTheta * InCosTheta ) );
+    return normalize( Tangent * ( cos( InPhi ) * SinTheta ) + Bitangent * ( sin( InPhi ) * SinTheta ) + InAxis * InCosTheta );
 }
 
-vec3 sampleUnitSphere(inout uint rng)
+/**
+ * @brief Samples a direction from a cosine-weighted hemisphere.
+ *
+ * @param InNormal Surface normal.
+ * @param InOutRng Random number generator state.
+ *
+ * @return Sampled direction ( world-space ).
+ */
+vec3 SampleCosineHemisphere( vec3 InNormal, inout uint InOutRng )
 {
-    float z = 1.0 - 2.0 * rand01(rng);
-    float r = sqrt(max(0.0, 1.0 - z * z));
-    float phi = TWO_PI * rand01(rng);
-    return vec3(r * cos(phi), r * sin(phi), z);
+    float Phi      = TwoPi * Rand01( InOutRng );
+    float CosTheta = sqrt( Rand01( InOutRng ) );
+    return AlignConeDirection( InNormal, CosTheta, Phi );
 }
 
-float intersectSphere(vec3 ro, vec3 rd, vec3 center, float radius)
+/**
+ * @brief Generates a uniform random point inside a unit sphere.
+ *
+ * @param InOutRng Random number generator state.
+ * @return Random point on the unit sphere surface.
+ */
+vec3 SampleUnitSphere( inout uint InOutRng )
 {
-    vec3 oc = ro - center;
-    float b = dot(oc, rd);
-    float c = dot(oc, oc) - radius * radius;
-    float disc = b * b - c;
-    if (disc < 0.0) return -1.0;
-    float sq = sqrt(disc);
-    float t0 = -b - sq;
-    if (t0 > RAY_EPS) return t0;
-    float t1 = -b + sq;
-    if (t1 > RAY_EPS) return t1;
+    float Z      = 1.0 - 2.0 * Rand01( InOutRng );
+    float Radius = sqrt( max( 0.0, 1.0 - Z * Z ) );
+    float Phi    = TwoPi * Rand01( InOutRng );
+    return vec3( Radius * cos( Phi ), Radius * sin( Phi ), Z );
+}
+
+/**
+ * Ray Intersection
+ */
+
+/**
+ * @brief Intersects a ray with a sphere.
+ * @return Distance to intersection, or -1.0 if none.
+ */
+float IntersectSphere( vec3 InOrigin, vec3 InDirection, vec3 InCenter, float InRadius )
+{
+    vec3 Oc            = InOrigin - InCenter;
+    float HalfB        = dot( Oc, InDirection );
+    float CoeffC       = dot( Oc, Oc ) - InRadius * InRadius;
+    float Discriminant = HalfB * HalfB - CoeffC;
+
+    if ( Discriminant < 0.0 )
+    {
+        return -1.0;
+    }
+
+    float Root  = sqrt( Discriminant );
+    float NearT = -HalfB - Root;
+    if ( NearT > RayEpsilon )
+    {
+        return NearT;
+    }
+
+    float FarT = -HalfB + Root;
+    if ( FarT > RayEpsilon )
+    {
+        return FarT;
+    }
     return -1.0;
 }
 
-float intersectGroundPlane(vec3 ro, vec3 rd)
+/**
+ * @brief Intersects a ray with the ground plane ( y = 0 ).
+ * @return Distance to intersection, or -1.0 if none.
+ */
+float IntersectGroundPlane( vec3 InOrigin, vec3 InDirection )
 {
-    if (abs(rd.y) < 1e-5) return -1.0;
-    float t = -ro.y / rd.y;
-    return (t > RAY_EPS && t < 2000.0) ? t : -1.0;
+    if ( abs( InDirection.y ) < 1e-5 )
+    {
+        return -1.0;
+    }
+    float Distance = -InOrigin.y / InDirection.y;
+    return ( Distance > RayEpsilon && Distance < MaxPlaneDistance ) ? Distance : -1.0;
 }
 
-bool traceScene(vec3 ro, vec3 rd, out HitRecord rec)
+/**
+ * Materials & Scene Evaluation
+ */
+
+/**
+ * @brief Evaluates the ground material
+ *
+ * @param InPosition World-space hit position.
+ * @return Material properties at the given point.
+ */
+Material EvalGroundMaterial( vec3 InPosition )
 {
-    rec.t = FAR_DIST;
-    bool hit = false;
+    float Checker = mod( floor( InPosition.x ) + floor( InPosition.z ), 2.0 );
+    float Fade    = exp( -0.015 * length( InPosition.xz ) );
+    vec3 ColorA   = vec3( 0.46, 0.48, 0.52 );
+    vec3 ColorB   = vec3( 0.62, 0.63, 0.66 );
+    vec3 Albedo   = mix( vec3( 0.52, 0.53, 0.56 ), mix( ColorA, ColorB, Checker ), Fade );
 
-    float tGround = intersectGroundPlane(ro, rd);
-    if (tGround > 0.0 && tGround < rec.t)
-    {
-        hit = true;
-        rec.t = tGround;
-        rec.pos = ro + rd * tGround;
-        rec.normal = vec3(0.0, 1.0, 0.0);
-        float checker = mod(floor(rec.pos.x) + floor(rec.pos.z), 2.0);
-        float fade = exp(-0.015 * length(rec.pos.xz));
-        vec3 colA = vec3(0.46, 0.48, 0.52);
-        vec3 colB = vec3(0.62, 0.63, 0.66);
-        rec.albedo = mix(vec3(0.52, 0.53, 0.56), mix(colA, colB, checker), fade);
-        rec.emission = vec3(0.0);
-        rec.roughness = 1.0;
-        rec.matType = MAT_DIFFUSE;
-    }
-
-    float tS0 = intersectSphere(ro, rd, vec3(0.0, 1.0, 0.0), 1.0);
-    if (tS0 > 0.0 && tS0 < rec.t)
-    {
-        hit = true;
-        rec.t = tS0;
-        rec.pos = ro + rd * tS0;
-        rec.normal = normalize(rec.pos - vec3(0.0, 1.0, 0.0));
-        rec.albedo = vec3(0.92, 0.94, 0.97);
-        rec.emission = vec3(0.0);
-        rec.roughness = 0.015;
-        rec.matType = MAT_METAL;
-    }
-
-    float tS1 = intersectSphere(ro, rd, vec3(-2.1, 0.76, 0.42), 0.76);
-    if (tS1 > 0.0 && tS1 < rec.t)
-    {
-        hit = true;
-        rec.t = tS1;
-        rec.pos = ro + rd * tS1;
-        rec.normal = normalize(rec.pos - vec3(-2.1, 0.76, 0.42));
-        rec.albedo = vec3(0.82, 0.27, 0.20);
-        rec.emission = vec3(0.0);
-        rec.roughness = 1.0;
-        rec.matType = MAT_DIFFUSE;
-    }
-
-    float tS2 = intersectSphere(ro, rd, vec3(2.0, 0.66, -0.35), 0.66);
-    if (tS2 > 0.0 && tS2 < rec.t)
-    {
-        hit = true;
-        rec.t = tS2;
-        rec.pos = ro + rd * tS2;
-        rec.normal = normalize(rec.pos - vec3(2.0, 0.66, -0.35));
-        rec.albedo = vec3(0.94, 0.72, 0.34);
-        rec.emission = vec3(0.0);
-        rec.roughness = 0.14;
-        rec.matType = MAT_METAL;
-    }
-
-    float tS3 = intersectSphere(ro, rd, vec3(-0.95, 0.46, -1.6), 0.46);
-    if (tS3 > 0.0 && tS3 < rec.t)
-    {
-        hit = true;
-        rec.t = tS3;
-        rec.pos = ro + rd * tS3;
-        rec.normal = normalize(rec.pos - vec3(-0.95, 0.46, -1.6));
-        rec.albedo = vec3(0.22, 0.44, 0.76);
-        rec.emission = vec3(0.0);
-        rec.roughness = 1.0;
-        rec.matType = MAT_DIFFUSE;
-    }
-
-    float tLight = intersectSphere(ro, rd, LIGHT_POS, LIGHT_RADIUS);
-    if (tLight > 0.0 && tLight < rec.t)
-    {
-        hit = true;
-        rec.t = tLight;
-        rec.pos = ro + rd * tLight;
-        rec.normal = normalize(rec.pos - LIGHT_POS);
-        rec.albedo = vec3(0.0);
-        rec.emission = LIGHT_EMISSION;
-        rec.roughness = 0.0;
-        rec.matType = MAT_EMISSIVE;
-    }
-    return hit;
+    return Material( Albedo, vec3( 0.0 ), 1.0, MaterialDiffuse );
 }
 
-bool isOccludedBefore(vec3 ro, vec3 rd, float maxDist)
+/**
+ * @brief Traces a ray through the scene and returns the closest hit.
+ *
+ * @param InOrigin Ray origin.
+ * @param InDirection Ray direction ( normalized ).
+ * @param OutHit Output hit record.
+ *
+ * @return True if an intersection was found.
+ */
+bool TraceScene( vec3 InOrigin, vec3 InDirection, out HitRecord OutHit )
 {
-    float t = intersectGroundPlane(ro, rd);
-    if (t > 0.0 && t < maxDist) return true;
-    t = intersectSphere(ro, rd, vec3(0.0, 1.0, 0.0), 1.0);
-    if (t > 0.0 && t < maxDist) return true;
-    t = intersectSphere(ro, rd, vec3(-2.1, 0.76, 0.42), 0.76);
-    if (t > 0.0 && t < maxDist) return true;
-    t = intersectSphere(ro, rd, vec3(2.0, 0.66, -0.35), 0.66);
-    if (t > 0.0 && t < maxDist) return true;
-    t = intersectSphere(ro, rd, vec3(-0.95, 0.46, -1.6), 0.46);
-    if (t > 0.0 && t < maxDist) return true;
+    OutHit.Distance = FarDistance;
+    bool bHit       = false;
+
+    float GroundDistance = IntersectGroundPlane( InOrigin, InDirection );
+    if ( GroundDistance > 0.0 && GroundDistance < OutHit.Distance )
+    {
+        bHit            = true;
+        OutHit.Distance = GroundDistance;
+        OutHit.Position = InOrigin + InDirection * GroundDistance;
+        OutHit.Normal   = vec3( 0.0, 1.0, 0.0 );
+        OutHit.Surface  = EvalGroundMaterial( OutHit.Position );
+    }
+
+    for ( int Index = 0; Index < TotalSphereCount; ++Index )
+    {
+        float Distance = IntersectSphere( InOrigin, InDirection, SceneSpheres[Index].Center, SceneSpheres[Index].Radius );
+        if ( Distance > 0.0 && Distance < OutHit.Distance )
+        {
+            bHit            = true;
+            OutHit.Distance = Distance;
+            OutHit.Position = InOrigin + InDirection * Distance;
+            OutHit.Normal   = normalize( OutHit.Position - SceneSpheres[Index].Center );
+            OutHit.Surface  = SceneSpheres[Index].Surface;
+        }
+    }
+    return bHit;
+}
+
+/**
+ * @brief Checks for occlusion by non-emissive geometry only.
+ *
+ * @param InOrigin Ray origin.
+ * @param InDirection Ray direction.
+ * @param InMaxDistance Maximum test distance.
+ *
+ * @return True if occluded.
+ */
+bool IsOccludedBefore( vec3 InOrigin, vec3 InDirection, float InMaxDistance )
+{
+    float GroundDistance = IntersectGroundPlane( InOrigin, InDirection );
+    if ( GroundDistance > 0.0 && GroundDistance < InMaxDistance )
+    {
+        return true;
+    }
+
+    for ( int Index = 0; Index < OccluderSphereCount; ++Index )
+    {
+        float Distance = IntersectSphere( InOrigin, InDirection, SceneSpheres[Index].Center, SceneSpheres[Index].Radius );
+        if ( Distance > 0.0 && Distance < InMaxDistance ) return true;
+    }
     return false;
 }
 
-vec3 evalSky(vec3 rd)
+/**
+ * Lighting & Environment
+ */
+
+/**
+ * @brief Evaluates the sky color based on ray direction.
+ *
+ * @param InDirection World-space ray direction.
+ * @return Sky radiance.
+ */
+vec3 EvalSky( vec3 InDirection )
 {
-    vec3 horizon = vec3(0.54, 0.67, 0.85);
-    vec3 zenith = vec3(0.11, 0.24, 0.54);
-    vec3 nadir = vec3(0.08, 0.09, 0.12);
-    if (rd.y >= 0.0)
+    vec3 Horizon = vec3( 0.54, 0.67, 0.85 );
+    vec3 Zenith  = vec3( 0.11, 0.24, 0.54 );
+    vec3 Nadir   = vec3( 0.08, 0.09, 0.12 );
+
+    if ( InDirection.y >= 0.0 )
     {
-        float h = pow(clamp(rd.y, 0.0, 1.0), 0.55);
-        return mix(horizon, zenith, h) * 0.38;
+        float Height = pow( clamp( InDirection.y, 0.0, 1.0 ), 0.55 );
+        return mix( Horizon, Zenith, Height ) * 0.38;
     }
-    return mix(horizon * 0.34, nadir, clamp(-rd.y * 4.0, 0.0, 1.0));
+
+    return mix( Horizon * 0.34, Nadir, clamp( -InDirection.y * 4.0, 0.0, 1.0 ) );
 }
 
-vec3 evalLightAirglow(vec3 ro, vec3 rd, float maxT)
+/**
+ * @brief Evaluates volumetric light glow around the main light.
+ *
+ * @param InOrigin Ray origin.
+ * @param InDirection Ray direction.
+ * @param InMaxDistance Maximum distance to evaluate.
+
+ * @return Airglow radiance contribution.
+ */
+vec3 EvalLightAirglow( vec3 InOrigin, vec3 InDirection, float InMaxDistance )
 {
-    vec3 toCenter = LIGHT_POS - ro;
-    float proj = dot(toCenter, rd);
-    if (proj <= 0.0 || proj >= maxT) return vec3(0.0);
-    vec3 closest = ro + rd * proj;
-    float distToCenter = length(closest - LIGHT_POS);
-    float edgeDist = max(0.0, distToCenter - LIGHT_RADIUS);
-    float tightGlow = exp(-edgeDist * 5.2) * 0.65;
-    float wideGlow = exp(-edgeDist * 1.25) * 0.15;
-    return vec3(1.0, 0.80, 0.52) * (tightGlow + wideGlow);
-}
-
-void main()
-{
-    uvec2 pixelCoord = uvec2(gl_FragCoord.xy);
-    uint frame = uint(uResolutionFrame.z);
-    uint rng = initRng(pixelCoord, frame);
-
-    vec2 jitter = vec2(rand01(rng), rand01(rng));
-    vec2 uv = (floor(gl_FragCoord.xy) + jitter) / uResolutionFrame.xy;
-    vec2 ndc = uv * 2.0 - 1.0;
-    float aspect = uResolutionFrame.x / uResolutionFrame.y;
-    float tanHalfFov = uCameraParams.x;
-
-    vec3 ro = uCamPosition.xyz;
-    vec3 rd = normalize(
-        uCamForward.xyz +
-        uCamRight.xyz * (ndc.x * aspect * tanHalfFov) +
-        uCamUp.xyz * (ndc.y * tanHalfFov)
-    );
-
-    vec3 radiance = vec3(0.0);
-    vec3 throughput = vec3(1.0);
-    bool lastWasSpecular = true;
-
-    for (int bounce = 0; bounce < MAX_BOUNCES; bounce++)
+    vec3 ToCenter    = LightPosition - InOrigin;
+    float Projection = dot( ToCenter, InDirection );
+    if ( Projection <= 0.0 || Projection >= InMaxDistance )
     {
-        HitRecord hit;
-        bool didHit = traceScene(ro, rd, hit);
-        float segmentDist = didHit ? hit.t : FAR_DIST;
+        return vec3( 0.0 );
+    }
 
-        if (lastWasSpecular && bounce <= 1)
+    vec3 Closest           = InOrigin + InDirection * Projection;
+    float DistanceToCenter = length( Closest - LightPosition );
+    float EdgeDistance     = max( 0.0, DistanceToCenter - LightRadius );
+    float TightGlow        = exp( -EdgeDistance * 5.2 ) * 0.65;
+    float WideGlow         = exp( -EdgeDistance * 1.25 ) * 0.15;
+
+    return vec3( 1.0, 0.80, 0.52 ) * ( TightGlow + WideGlow );
+}
+
+/**
+ * Camera & Ray Generation
+ */
+
+/**
+ * @brief Generates a camera ray with jitter for anti-aliasing.
+ *
+ * @param InOutRng Random number generator state.
+ * @return Normalized ray direction in world space.
+ */
+vec3 GenerateCameraRay( inout uint InOutRng )
+{
+    vec2 Jitter       = vec2( Rand01( InOutRng ), Rand01( InOutRng ) );
+    vec2 Uv           = ( floor( gl_FragCoord.xy ) + Jitter ) / ResolutionFrame.xy;
+    vec2 Ndc          = Uv * 2.0 - 1.0;
+    float AspectRatio = ResolutionFrame.x / ResolutionFrame.y;
+    float TanHalfFov  = CameraParams.x;
+
+    return normalize(
+        CameraForward.xyz +
+        CameraRight.xyz * ( Ndc.x * AspectRatio * TanHalfFov ) +
+        CameraUp.xyz * ( Ndc.y * TanHalfFov )
+     );
+}
+
+/**
+ * Direct Lighting & Shading
+ */
+
+/**
+ * @brief Evaluates direct lighting from the spherical area light.
+ *
+ * @param InHit Surface hit record.
+ * @param InOutRng Random number generator state.
+ * @return Outgoing radiance from direct lighting.
+ */
+vec3 EvaluateDirectLight( HitRecord InHit, inout uint InOutRng )
+{
+    vec3 ToLight          = LightPosition - InHit.Position;
+    float DistanceSquared = dot( ToLight, ToLight );
+    float Distance        = sqrt( DistanceSquared );
+    if ( Distance <= LightRadius + RayEpsilon )
+    {
+        return vec3( 0.0 );
+    }
+
+    vec3 LightAxis            = ToLight / Distance;
+    float SinThetaMaxSquared  = clamp( ( LightRadius * LightRadius ) / DistanceSquared, 0.0, 1.0 );
+    float CosThetaMax         = sqrt( max( 0.0, 1.0 - SinThetaMaxSquared ) );
+    float CosAlpha            = 1.0 - Rand01( InOutRng ) * ( 1.0 - CosThetaMax );
+    float Phi                 = TwoPi * Rand01( InOutRng );
+
+    vec3 LightDirection = AlignConeDirection( LightAxis, CosAlpha, Phi );
+    float NdotL         = dot( InHit.Normal, LightDirection );
+    if ( NdotL <= 0.0 )
+    {
+        return vec3( 0.0 );
+    }
+
+    vec3 ShadowOrigin   = InHit.Position + InHit.Normal * RayEpsilon;
+    float LightDistance = IntersectSphere( ShadowOrigin, LightDirection, LightPosition, LightRadius );
+    if ( LightDistance <= 0.0 || IsOccludedBefore( ShadowOrigin, LightDirection, LightDistance - RayEpsilon ) )
+    {
+        return vec3( 0.0 );
+    }
+
+    float SolidAngle = TwoPi * ( 1.0 - CosThetaMax );
+    vec3 Brdf        = InHit.Surface.Albedo * InvPi;
+    return LightEmission * Brdf * NdotL * SolidAngle;
+}
+
+/**
+ * @brief Evaluates emissive contribution with view-dependent falloff.
+ *
+ * @param InDirection Incoming ray direction.
+ * @param InHit Hit record of the emissive surface.
+ * @param InThroughput Current path throughput.
+ * @param InBounce Current bounce index.
+ *
+ * @return Emissive radiance contribution.
+ */
+vec3 EvaluateEmissiveContribution( vec3 InDirection, HitRecord InHit, vec3 InThroughput, int InBounce )
+{
+    float NdotV          = clamp( dot( -InDirection, InHit.Normal ), 0.0, 1.0 );
+    vec3 RimTint         = vec3( 7.5, 4.2, 1.8 );
+    vec3 CoreEmission    = InHit.Surface.Emission * 1.25;
+    vec3 VisibleEmission = mix( RimTint, CoreEmission, pow( NdotV, 0.42 ) );
+    vec3 Contribution    = InThroughput * VisibleEmission;
+
+    if ( InBounce >= 2 )
+    {
+        Contribution = min( Contribution, vec3( 7.5 ) );
+    }
+    return Contribution;
+}
+
+/**
+ * Main Entry Point
+ */
+
+void main(  )
+{
+    uvec2 PixelCoord = uvec2( gl_FragCoord.xy );
+    uint Frame       = uint( ResolutionFrame.z );
+    uint Rng         = InitRng( PixelCoord, Frame );
+
+    vec3 RayOrigin        = CameraPosition.xyz;
+    vec3 RayDirection     = GenerateCameraRay( Rng );
+    vec3 Radiance         = vec3( 0.0 );
+    vec3 Throughput       = vec3( 1.0 );
+    bool bLastWasSpecular = true;
+
+    for ( int Bounce = 0; Bounce < MaxBounces; ++Bounce )
+    {
+        HitRecord Hit;
+        bool bDidHit          = TraceScene( RayOrigin, RayDirection, Hit );
+        float SegmentDistance = bDidHit ? Hit.Distance : FarDistance;
+
+        /** INFO: Add volumetric light glow for specular bounces */
+        if ( bLastWasSpecular && Bounce <= 1 )
         {
-            radiance += throughput * evalLightAirglow(ro, rd, segmentDist);
+            Radiance += Throughput * EvalLightAirglow( RayOrigin, RayDirection, SegmentDistance );
         }
-        if (!didHit)
+
+        if ( ! bDidHit )
         {
-            radiance += throughput * evalSky(rd);
+            Radiance += Throughput * EvalSky( RayDirection );
             break;
         }
-        if (hit.matType == MAT_EMISSIVE)
+
+        if ( Hit.Surface.Type == MaterialEmissive )
         {
-            if (lastWasSpecular)
+            if ( bLastWasSpecular )
             {
-                float ndotv = clamp(dot(-rd, hit.normal), 0.0, 1.0);
-                vec3 rimTint = vec3(7.5, 4.2, 1.8);
-                vec3 coreEmission = LIGHT_EMISSION * 1.25;
-                vec3 visibleEmission = mix(rimTint, coreEmission, pow(ndotv, 0.42));
-                vec3 contrib = throughput * visibleEmission;
-                if (bounce >= 2)
-                {
-                    contrib = min(contrib, vec3(7.5));
-                }
-                radiance += contrib;
+                Radiance += EvaluateEmissiveContribution( RayDirection, Hit, Throughput, Bounce );
             }
             break;
         }
 
-        if (hit.matType == MAT_DIFFUSE)
+        /** INFO: Diffuse surface: sample direct light + indirect bounce */
+        if ( Hit.Surface.Type == MaterialDiffuse )
         {
-            vec3 toLight = LIGHT_POS - hit.pos;
-            float dist2 = dot(toLight, toLight);
-            float dist = sqrt(dist2);
-            if (dist > LIGHT_RADIUS + RAY_EPS)
-            {
-                vec3 lightAxis = toLight / dist;
-                float sinThetaMax2 = clamp((LIGHT_RADIUS * LIGHT_RADIUS) / dist2, 0.0, 1.0);
-                float cosThetaMax = sqrt(max(0.0, 1.0 - sinThetaMax2));
-                float u1 = rand01(rng);
-                float u2 = rand01(rng);
-                float cosAlpha = 1.0 - u1 * (1.0 - cosThetaMax);
-                float sinAlpha = sqrt(max(0.0, 1.0 - cosAlpha * cosAlpha));
-                float phi = TWO_PI * u2;
-                vec3 lt, lb;
-                buildOnb(lightAxis, lt, lb);
-                vec3 lightDir = normalize(
-                    lt * (cos(phi) * sinAlpha) +
-                    lb * (sin(phi) * sinAlpha) +
-                    lightAxis * cosAlpha
-                );
-                float ndotl = dot(hit.normal, lightDir);
-                if (ndotl > 0.0)
-                {
-                    vec3 shadowOrigin = hit.pos + hit.normal * RAY_EPS;
-                    float tLight = intersectSphere(shadowOrigin, lightDir, LIGHT_POS, LIGHT_RADIUS);
-                    if (tLight > 0.0 && !isOccludedBefore(shadowOrigin, lightDir, tLight - RAY_EPS))
-                    {
-                        float solidAngle = TWO_PI * (1.0 - cosThetaMax);
-                        vec3 brdf = hit.albedo * INV_PI;
-                        radiance += throughput * LIGHT_EMISSION * brdf * ndotl * solidAngle;
-                    }
-                }
-            }
-            ro = hit.pos + hit.normal * RAY_EPS;
-            rd = sampleCosineHemisphere(hit.normal, rng);
-            throughput *= hit.albedo;
-            lastWasSpecular = false;
-        }
-        else if (hit.matType == MAT_METAL)
-        {
-            vec3 refl = reflect(rd, hit.normal);
-            vec3 scatterDir = normalize(refl + hit.roughness * sampleUnitSphere(rng));
-            if (dot(scatterDir, hit.normal) <= 0.0)
-            {
-                scatterDir = refl;
-            }
-            ro = hit.pos + hit.normal * RAY_EPS;
-            rd = scatterDir;
-            throughput *= hit.albedo;
-            lastWasSpecular = true;
+            Radiance        += Throughput * EvaluateDirectLight( Hit, Rng );
+            RayDirection     = SampleCosineHemisphere( Hit.Normal, Rng );
+            bLastWasSpecular = false;
         }
 
-        if (bounce >= RR_START_BOUNCE)
+        /** INFO: Metallic surface: rough reflection */
+        else if ( Hit.Surface.Type == MaterialMetal )
         {
-            float p = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.05, 0.95);
-            if (rand01(rng) > p)
+            vec3 Reflection       = reflect( RayDirection, Hit.Normal );
+            vec3 ScatterDirection = normalize( Reflection + Hit.Surface.Roughness * SampleUnitSphere( Rng ) );
+            RayDirection          = ( dot( ScatterDirection, Hit.Normal ) > 0.0 ) ? ScatterDirection : Reflection;
+            bLastWasSpecular      = true;
+        }
+
+        /** INFO: Prepare next bounce (offset origin to avoid self-intersection) */
+        RayOrigin   = Hit.Position + Hit.Normal * RayEpsilon;
+        Throughput *= Hit.Surface.Albedo;
+
+        /** INFO: Russian Roulette: probabilistically terminate low-energy paths */
+        if ( Bounce >= RrStartBounce )
+        {
+            float SurvivalProbability = clamp( max( Throughput.r, max( Throughput.g, Throughput.b ) ), 0.05, 0.95 );
+            if ( Rand01( Rng ) > SurvivalProbability )
             {
                 break;
             }
-            throughput /= p;
+            Throughput /= SurvivalProbability;
         }
     }
 
-    if (any(isnan(radiance)) || any(isinf(radiance)))
+    /** INFO: Clamp and sanitize final radiance */
+    if ( any( isnan( Radiance ) ) || any( isinf( Radiance ) ) )
     {
-        radiance = vec3(0.0);
+        Radiance = vec3( 0.0 );
     }
-    radiance = min(radiance, vec3(32.0));
+    Radiance = min( Radiance, vec3( 32.0 ) );
 
-    ivec2 pix = ivec2(gl_FragCoord.xy);
-    vec3 prevSum = (frame == 0u) ? vec3(0.0) : texelFetch(uAccumTex, pix, 0).rgb;
-    fragColor = vec4(prevSum + radiance, 1.0);
+    /** INFO: Temporal accumulation ( progressive rendering ) */
+    ivec2 Pixel      = ivec2( gl_FragCoord.xy );
+    vec3 PreviousSum = ( Frame == 0u ) ? vec3( 0.0 ) : texelFetch( AccumTexture, Pixel, 0 ).rgb;
+    OutColor         = vec4( PreviousSum + Radiance, 1.0 );
 }
