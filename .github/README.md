@@ -31,9 +31,6 @@ where:
 - All ray tracing executes in compute shaders on the GPU
 - The surrounding pipeline is built on an actor system with work stealing schedulers and
 lock-free mailboxes
-- The user can interact live via ImGui panel, tweak lights, camera and renderer parameters
-update without restarting via messages, and the progressive accumulation buffer adapts in
-real time.
 - Measured evidence of parallelism such as samples/sec and frame time scaling as a function
 of worker-thread count, plus per-tile timing heatmaps rendered live.
 
@@ -46,8 +43,6 @@ The Scope of the project
 - Camera with user interactions and tweaks (FOV, depth of field, exposure).
 - Actor model pipeline with tile queue workers, triple-buffered snapshot handoff to the
 render thread.
-- ImGui parameter panel with debug views (BVH depth, normals, material-only, per-tile
-timing heatmap)
 
 ## Related CG techniques
 
@@ -62,7 +57,6 @@ actors communicating exclusively via asynchronous messages, scheduled on a work-
 thread pool.
 - Language & Norm: C++26, Epic Game’s Unreal Engine coding norm [5].
 - Dependencies: managed with nix to ensure reproductible environment and build [6].
-- Authorized dependencies that nix will fetch: gcc16, gnumake, GLFW3, glm, GLSL, imGUI.
 
 ## References
 1. J. T. Kajiya, "The Rendering Equation," SIGGRAPH '86, 1986, pp. 143–150.
@@ -77,12 +71,45 @@ IJCAI '73, 1973, pp. 235–245. https://dl.acm.org/doi/10.5555/1624775.1624804
 
 ## How to build
 
-This repository uses C++26 reflections. First, Install dependencies and build automatically using [**nix**](https://nixos.org/).
+### If you are on `Linux`:
+
+Install dependencies and build automatically using [**nix**](https://nixos.org/).
 ```bash
 nix build
 ```
 
-Or manually install dependencies (or use `nix develop`) and build with [**gnumake**](https://www.gnu.org/software/make/).
+Or manually install dependencies (or use `nix develop`)
 ```bash
-make
+nix develop
 ```
+
+Then create the build directories.
+```bash
+./Scripts/Linux/BuildMeson.bash
+```
+
+Now you can build the objects using Ninja:
+```bash
+ninja -C Build-Release
+```
+
+---
+
+### If you are on `Windows`:
+
+Install dependencies using [**PowerShell**](https://learn.microsoft.com/en-us/powershell/)
+```bash
+.\Scripts\Windows\Setup.ps1
+```
+
+Inside the PowerShell dev shell, you can create the build directories
+```bash
+.\Scripts\Windows\BuildMeson.ps1
+```
+
+Now you can build the objects using Ninja:
+```bash
+ninja -C Build-Release
+```
+
+---

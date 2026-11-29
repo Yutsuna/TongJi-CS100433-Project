@@ -1,13 +1,12 @@
 #{
 # meson.build
-# Meson entry-point.
+# Meson entry-point for the TongJi CS100433 Lumina project.
 #}
 
 project(
     'Lumina',
     'cpp',
     'c',
-    version : run_command('cat', 'VERSION.md', check : true).stdout().strip(),
     default_options : [
         'cpp_std=c++26',
         'c_std=c23',
@@ -16,8 +15,21 @@ project(
         'b_ndebug=if-release',
     ],
     meson_version : '>=1.10',
+    subproject_dir : 'ThirdParty',
 )
 
 add_project_arguments('-freflection', language : 'cpp')
 
-subdir('Source/')
+LumenEngine = subproject('LumenEngine')
+
+FileSystem       = LumenEngine.get_variable('FileSystem')
+OSName           = LumenEngine.get_variable('OSName')
+PythonInterpreter = LumenEngine.get_variable('PythonInterpreter')
+SourceGlobber    = LumenEngine.get_variable('SourceGlobber')
+ALL_WARNINGS     = LumenEngine.get_variable('ALL_WARNINGS')
+GlobalModules    = LumenEngine.get_variable('GlobalModules')
+PublicIncludes   = LumenEngine.get_variable('PublicIncludes')
+RuntimeLibraries = LumenEngine.get_variable('RuntimeLibraries')
+
+subdir('Source')
+subdir('Scripts/Meson')

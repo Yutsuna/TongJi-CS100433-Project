@@ -1,0 +1,31 @@
+# <PowerShell>
+*.psd1 linguist-language=ps1
+*.psm1 linguist-language=ps1
+*.ps1 linguist-language=ps1
+
+# <C++>
+*.cpp linguist-language=cpp
+*.hpp linguist-language=cpp
+*.inl linguist-language=cpp
+
+# <Python3>
+*.py linguist-language=python
+
+# <Meson>
+meson.build linguist-language=meson
+meson.options linguist-language=meson
+
+# <Nix>
+*.nix linguist-language=nix
+
+# <Bash>
+*.bash linguist-language=bash
+*.sh linguist-language=bash
+
+# <GLSL>
+*.frag linguist-language=glsl
+*.vert linguist-language=glsl
+*.comp linguist-language=glsl
+
+# <Lumen>
+*.lum linguist-language=lumen

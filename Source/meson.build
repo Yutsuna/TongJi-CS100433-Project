@@ -1,26 +1,23 @@
 #{
 # Source/meson.build
-# Automatically lists and builds all modules.
+# Example Lumen Game Module
 #}
 
-subdir('Meson/')
+LuminaShaderInstallDir = get_option('datadir') / 'Lumina' / 'Shaders'
+install_data(
+    'Shaders/Fullscreen.vert',
+    'Shaders/PathTrace.frag',
+    'Shaders/BloomExtract.frag',
+    'Shaders/BloomBlur.frag',
+    'Shaders/Display.frag',
+    install_dir : LuminaShaderInstallDir,
+)
 
-ModuleNames = [
-    'Core',
-    'Maths',
-    'AppCore',
-    'RHI',
-    'Launch',
-]
-
-ModuleDefinitions = []
-
-foreach ModuleName : ModuleNames
-    if FileSystem.is_file(ModuleName / 'meson.build')
-        subdir(ModuleName)
-        ModuleDefinitions += [ModuleDefinition + { 'SourceDirRel' : ModuleName }]
-    endif
-endforeach
-
-subdir('Meson/Public')
-subdir('Meson/Private')
+ModuleDefinition = {
+    'Name' : 'Lumina',
+    'Type' : 'Executable',
+    'SourceDir' : meson.current_source_dir(),
+    'Private' : 'Private',
+    'Public' : 'Public',
+    'Depends' : ['Core','Maths','Scene','AppCore','Renderer','Launch','Runtime'],
+}

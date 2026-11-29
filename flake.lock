@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "lumen-engine": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795949713,
+        "narHash": "sha256-Zenn/JD+Vplx9TOz9qQB74j/Idog5QBJMrt7SbkPwwA=",
+        "owner": "Yutsuna",
+        "repo": "LumenEngine",
+        "rev": "4b947bb792c3789d73c89a41c77314ff1f1fe688",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Yutsuna",
+        "ref": "Fix/156-lumen-nix-build-scope",
+        "repo": "LumenEngine",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1793540411,
@@ -18,6 +35,7 @@
     },
     "root": {
       "inputs": {
+        "lumen-engine": "lumen-engine",
         "nixpkgs": "nixpkgs"
       }
     }
