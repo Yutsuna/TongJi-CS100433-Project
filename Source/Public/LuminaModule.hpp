@@ -1,12 +1,12 @@
 /**
- * @file Module.hpp
+ * @file LuminaModule.hpp
  * @brief Lumina application module acting as a thin service composition root.
  */
 
 #pragma once
 
 #include <Engine/LaunchEngineModule.hpp>
-#include <Memory/UniquePtr.hpp>
+
 #include <Services/InputService.hpp>
 #include <Services/RenderService.hpp>
 #include <Services/WindowService.hpp>

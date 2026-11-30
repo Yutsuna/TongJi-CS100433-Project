@@ -1,49 +1,16 @@
-$RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
-$NATIVE_FILE = Join-Path $RepoRoot 'Scripts/Meson/Native.ini'
+#Requires -Version 5.1
 
-function InvokeMeson
+$RepoRoot    = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$EngineBuild = Join-Path $RepoRoot 'ThirdParty/LumenEngine/Scripts/Windows/BuildMeson.ps1'
+
+$previousRoot = $env:LUMEN_REPO_ROOT
+$env:LUMEN_REPO_ROOT = $RepoRoot
+try
 {
-    param (
-        [string]$BuildDir,
-        [string]$BuildType,
-        [string]$Sanitize
-    )
-
-    $BuildPath = Join-Path $RepoRoot $BuildDir
-
-    $MesonArgs = @(
-        "setup", $BuildPath
-    )
-
-    if (Test-Path -LiteralPath (Join-Path $BuildPath 'build.ninja'))
-    {
-        $MesonArgs += "--reconfigure"
-    }
-
-    $MesonArgs += "--native-file=$NATIVE_FILE"
-
-    $StartInfo = [System.Diagnostics.ProcessStartInfo]::new()
-    $StartInfo.FileName        = 'meson'
-    $StartInfo.Arguments       = ( $MesonArgs | ForEach-Object { '"' + ( $_ -replace '"', '\"' ) + '"' } ) -join ' '
-    $StartInfo.UseShellExecute = $false
-    $StartInfo.WorkingDirectory = $RepoRoot
-
-    return [System.Diagnostics.Process]::Start( $StartInfo )
+    & $EngineBuild @args
 }
-
-$Processes = @()
-
-$Processes += InvokeMeson "Build"         "debug"   ""
-$Processes += InvokeMeson "Build-Release" "release" ""
-
-$Status = 0
-foreach ($Process in $Processes)
+finally
 {
-    $Process.WaitForExit()
-    if ($Process.ExitCode -ne 0)
-    {
-        $Status = 1
-    }
+    $env:LUMEN_REPO_ROOT = $previousRoot
 }
-
-exit $Status
+exit $LASTEXITCODE

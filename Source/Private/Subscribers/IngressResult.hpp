@@ -13,11 +13,11 @@ namespace Lumen
 namespace Internal
 {
 
-/**
- * @brief Logs a camera publication rejected by the ingress journal.
- * @param InResult Result returned by FOrbitController.
- */
-inline void LogIngressResult ( const TExpected<void, EWorldIngressError> &InResult ) noexcept;
+    /**
+     * @brief Logs a camera publication rejected by the ingress journal.
+     * @param InResult Result returned by FOrbitController.
+     */
+    inline void LogIngressResult ( const TExpected<void, EWorldIngressError> &InResult ) noexcept;
 
 } // namespace Internal
 } // namespace Lumen

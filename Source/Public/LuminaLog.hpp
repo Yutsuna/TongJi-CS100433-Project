@@ -1,5 +1,5 @@
 /**
- * @file LogLumina.hpp
+ * @file LuminaLog.hpp
  * @brief Log category shared by the Lumina game modules.
  */
 
@@ -10,6 +10,6 @@
 namespace Lumen
 {
 
-extern const FLogCategory LogLumina;
+extern const FLogCategory LuminaLog;
 
 } // namespace Lumen
