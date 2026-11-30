@@ -3,9 +3,9 @@
  * @brief Lumina composition root: world, orbital camera subscribers and render session.
  */
 
-#include <LogLumina.hpp>
+#include <LuminaLog.hpp>
 #include <LuminaError.hpp>
-#include <Module.hpp>
+#include <LuminaModule.hpp>
 
 #include <Presentation/WindowTitle.hpp>
 #include <Rendering/RenderSession.hpp>
@@ -17,7 +17,7 @@
  */
 
 LUMEN_REGISTER_MODULE( Lumen::FLuminaModule )
-const Lumen::FLogCategory Lumen::LogLumina{ "Lumina" };
+const Lumen::FLogCategory Lumen::LuminaLog{ "Lumina" };
 
 Lumen::Launch::TLaunchResult<void> Lumen::FLuminaModule::Initialize () noexcept
 {
@@ -26,7 +26,7 @@ Lumen::Launch::TLaunchResult<void> Lumen::FLuminaModule::Initialize () noexcept
     LUMEN_TRY_EXPECT_ERROR( OpenRenderSession() );
     LUMEN_TRY_EXPECT_ERROR( CreateSubscribers() );
 
-    LUMEN_LOG_INFO( LogLumina, "Lumina path tracer started on '{}'.", Deps.Renderer->GetDeviceDescription() );
+    LUMEN_LOG_INFO( LuminaLog, "Lumina path tracer started on '{}'.", Deps.Renderer->GetDeviceDescription() );
     Title->Update( 0ULL );
     return {};
 }

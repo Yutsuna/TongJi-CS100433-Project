@@ -7,7 +7,7 @@
 
 #include <Subscribers/IngressResult.hpp>
 
-#include <LogLumina.hpp>
+#include <LuminaLog.hpp>
 
 namespace Lumen
 {
@@ -18,7 +18,7 @@ namespace Internal
     {
         if ( not InResult )
         {
-            LUMEN_LOG_WARNING( LogLumina, "Lumina camera message was rejected: journal error {}.",
+            LUMEN_LOG_WARNING( LuminaLog, "Lumina camera message was rejected: journal error {}.",
                                static_cast<UInt32>( InResult.Error() ) );
         }
     }

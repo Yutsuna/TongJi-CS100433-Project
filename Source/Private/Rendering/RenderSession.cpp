@@ -5,7 +5,7 @@
 
 #include <Rendering/RenderSession.hpp>
 
-#include <LogLumina.hpp>
+#include <LuminaLog.hpp>
 #include <Rendering/PathTracerExtension.hpp>
 
 #include <utility>
@@ -43,7 +43,7 @@ Lumen::Launch::TLaunchResult<void> Lumen::FLuminaRenderSession::Open ( Launch::I
     } );
     if ( not Opened )
     {
-        LUMEN_LOG_ERROR( LogLumina, "Lumina renderer failed to start with error {}.", static_cast<UInt32>( Opened.Error() ) );
+        LUMEN_LOG_ERROR( LuminaLog, "Lumina renderer failed to start with error {}.", static_cast<UInt32>( Opened.Error() ) );
         return SessionFailure( "Lumina could not start its path-tracing renderer" );
     }
     Session = std::move( *Opened );
