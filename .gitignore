@@ -3,6 +3,7 @@
 cache/
 .cache/
 .zed/
+.win-env/
 Build/
 __pycache__/
 result

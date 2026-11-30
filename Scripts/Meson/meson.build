@@ -3,7 +3,7 @@
 # Builds the local Source/ game module against the LumenEngine subproject.
 #
 # Reads  : ModuleDefinition (declared by Source/meson.build), FileSystem, OSName,
-#          PythonInterpreter, SourceGlobber, ALL_WARNINGS, GlobalModules,
+#          PythonInterpreter, SourceGlobber, RuntimeStager, ALL_WARNINGS, GlobalModules,
 #          PublicIncludes, RuntimeLibraries, LuminaShaderInstallDir
 # Writes : GameTarget
 #}
@@ -62,10 +62,7 @@ GameTarget = executable(
 )
 
 if OSName == 'windows' and RuntimeLibraries.length() > 0
-    RuntimeStager = files(
-        meson.project_source_root() / 'ThirdParty' / 'LumenEngine' /
-        'Scripts' / 'Meson' / 'MesonStageRuntimeDlls.py'
-    )
+    RuntimeStager = files('MesonStageRuntimeDlls.py')
     custom_target(
         GameName + 'RuntimeDlls',
         input : RuntimeLibraries,
