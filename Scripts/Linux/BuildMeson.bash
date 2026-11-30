@@ -2,45 +2,7 @@
 set -euo pipefail
 
 readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-readonly NATIVE_FILE="$REPO_ROOT/Scripts/Meson/Native.ini"
+readonly ENGINE_SCRIPTS="$REPO_ROOT/ThirdParty/LumenEngine/Scripts"
 
-function InvokeMeson()
-{
-    local BuildDir="$REPO_ROOT/$1"
-    local BuildType="$2"
-    local Sanitize="$3"
-
-    local MesonArgs=(
-        setup "$BuildDir"
-        "--buildtype=$BuildType"
-        "--native-file=$NATIVE_FILE"
-    )
-
-    if [[ -f "$BuildDir/build.ninja" ]]; then
-        MesonArgs+=(--reconfigure)
-    fi
-
-    if [[ -n "$Sanitize" ]]; then
-        MesonArgs+=("-Db_sanitize=$Sanitize")
-    fi
-
-    meson "${MesonArgs[@]}" &>/dev/null &
-}
-
-Pids=()
-
-InvokeMeson "Build"         "debug"   "address,undefined"
-Pids+=("$!")
-
-InvokeMeson "Build-TSAN"    "debug"   "thread"
-Pids+=("$!")
-
-InvokeMeson "Build-Release" "release" ""
-Pids+=("$!")
-
-Status=0
-for Pid in "${Pids[@]}"; do
-    wait "$Pid" || Status=1
-done
-
-exit "$Status"
+export LUMEN_REPO_ROOT="$REPO_ROOT"
+exec "$ENGINE_SCRIPTS/Linux/BuildMeson.bash" "$@"
