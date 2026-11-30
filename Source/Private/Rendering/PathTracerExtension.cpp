@@ -67,10 +67,10 @@ Lumen::FLuminaPathTracerExtension::Record ( const FRenderFrameExtensionContext &
                                                      Resources.GetAccumulationExtent(), PathConstants ) );
     ++InContext.Status.DrawCallCount;
 
-    LUMEN_TRY_EXPECT_ERROR(
-        FFullscreenPass::Record( *Compiled, InContext.Encoder, FFrameGraph::BloomExtractPass, Library.GetBloomExtractPipeline(),
-                                 Resources.GetBloomExtractBinding( WriteIndex ), Resources.GetBloomView( 0U ),
-                                 Resources.GetBloomExtent(), NextSampleConstants ) );
+    LUMEN_TRY_EXPECT_ERROR( FFullscreenPass::Record( *Compiled, InContext.Encoder, FFrameGraph::BloomExtractPass,
+                                                     Library.GetBloomExtractPipeline(),
+                                                     Resources.GetBloomExtractBinding( WriteIndex ), Resources.GetBloomView( 0U ),
+                                                     Resources.GetBloomExtent(), NextSampleConstants ) );
     ++InContext.Status.DrawCallCount;
 
     for ( UInt32 PassOrdinal = FFrameGraph::BlurHorizontal1; PassOrdinal <= FFrameGraph::BlurVertical2; ++PassOrdinal )

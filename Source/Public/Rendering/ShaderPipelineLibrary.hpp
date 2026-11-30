@@ -1,27 +1,28 @@
 /**
  * @file ShaderPipelineLibrary.hpp
- * @brief Loads and compiles the shaders used by the Lumina path tracer.
+ * @brief Thin Lumina registry over the engine's declarative shader program library.
  */
 
 #pragma once
 
 #include <Execution/RenderFeature.hpp>
-#include <String/String.hpp>
+#include <ShaderCompiler/ShaderProgramLibrary.hpp>
 
 namespace Lumen
 {
 
 /**
  * @class FShaderPipelineLibrary
- * @brief Owns shaders, samplers, binding layouts and the four Lumina pipelines.
+ * @brief Maps Lumina's named pipelines to engine-compiled shader programs.
+ * @details Shader loading, preprocessing, reflection and pipeline assembly are owned by
+ *          the engine's ShaderCompiler / ShaderProgramLibrary modules; this class only
+ *          declares which programs the path tracer uses and caches their neutral refs.
  */
 class FShaderPipelineLibrary final
 {
 public:
 
-    /**
-     * @brief Loads all shader sources and creates the neutral renderer resources.
-     */
+    /** @brief Compiles the declarative program set and creates its renderer resources. */
     [[nodiscard]] FRenderExtensionExpected Initialize ( IRenderFeatureHost &InHost ) noexcept;
 
     [[nodiscard]] const FRenderSamplerRef &GetNearestSampler () const noexcept
@@ -66,34 +67,9 @@ public:
 
 private:
 
-    /**
-     * @brief Creates one fullscreen graphics pipeline from a fragment shader source.
-     * @param InHost Neutral resource factory.
-     * @param InFragmentSource Fragment shader source code.
-     * @param InInlineConstantBytes Size of the inline constant block in bytes.
-     * @param InBindingLayout Binding layout used by the pipeline.
-     * @param InTargetFormat Color attachment format.
-     */
-    [[nodiscard]] TExpected<FRenderPipelineRef, FRenderExtensionError> CreatePipeline ( IRenderFeatureHost &InHost,
-                                                                                        const FString &InFragmentSource,
-                                                                                        USize InInlineConstantBytes,
-                                                                                        FRenderBindingLayoutRef InBindingLayout,
-                                                                                        ERenderFormat InTargetFormat ) noexcept;
+    [[nodiscard]] FRenderExtensionExpected ResolveNamedResources () noexcept;
 
-    [[nodiscard]] FRenderExtensionExpected LoadSources () noexcept;
-    [[nodiscard]] FRenderExtensionExpected CreateVertexShader ( IRenderFeatureHost &InHost ) noexcept;
-    [[nodiscard]] FRenderExtensionExpected CreateSamplers ( IRenderFeatureHost &InHost ) noexcept;
-    [[nodiscard]] FRenderExtensionExpected CreateBindingLayouts ( IRenderFeatureHost &InHost ) noexcept;
-    [[nodiscard]] FRenderExtensionExpected CreatePipelines ( IRenderFeatureHost &InHost ) noexcept;
-
-private:
-
-    FString VertexSource;
-    FString PathTraceSource;
-    FString BloomExtractSource;
-    FString BloomBlurSource;
-    FString DisplaySource;
-    FRenderShaderRef VertexShader;
+    FShaderProgramLibrary Library;
     FRenderSamplerRef NearestSampler;
     FRenderSamplerRef LinearSampler;
     FRenderBindingLayoutRef OneTextureLayout;
