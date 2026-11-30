@@ -22,10 +22,10 @@ void Lumen::FLuminaWindowTitle::Update ( const UInt64 InSampleCount ) noexcept
         return;
     }
 
-    AnsiChar Title[96] = "Lumina — Path Tracer | Samples: ";
+    AnsiChar Title[96] = "Lumina - Path Tracer | Samples: ";
     USize Offset       = 0;
 
-    if ( not AppendCString( Title, Offset, sizeof( Title ), "Lumina — Path Tracer | Samples: " ) or
+    if ( not AppendCString( Title, Offset, sizeof( Title ), "Lumina - Path Tracer | Samples: " ) or
          not AppendUInt64( Title, Offset, sizeof( Title ), InSampleCount ) )
     {
         return;
