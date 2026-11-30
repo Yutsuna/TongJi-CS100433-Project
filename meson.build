@@ -26,7 +26,7 @@ FileSystem       = LumenEngine.get_variable('FileSystem')
 OSName           = LumenEngine.get_variable('OSName')
 PythonInterpreter = LumenEngine.get_variable('PythonInterpreter')
 SourceGlobber    = LumenEngine.get_variable('SourceGlobber')
-RuntimeStager    = LumenEngine.get_variable('RuntimeStager')
+
 ALL_WARNINGS     = LumenEngine.get_variable('ALL_WARNINGS')
 GlobalModules    = LumenEngine.get_variable('GlobalModules')
 PublicIncludes   = LumenEngine.get_variable('PublicIncludes')

@@ -62,6 +62,7 @@ GameTarget = executable(
 )
 
 if OSName == 'windows' and RuntimeLibraries.length() > 0
+    RuntimeStager = files('MesonStageRuntimeDlls.py')
     custom_target(
         GameName + 'RuntimeDlls',
         input : RuntimeLibraries,
