@@ -10,6 +10,7 @@ install_data(
     'Shaders/BloomExtract.frag',
     'Shaders/BloomBlur.frag',
     'Shaders/Display.frag',
+    'Shaders/PostProcessCommon.glsl',
     install_dir : LuminaShaderInstallDir,
 )
 
@@ -19,5 +20,5 @@ ModuleDefinition = {
     'SourceDir' : meson.current_source_dir(),
     'Private' : 'Private',
     'Public' : 'Public',
-    'Depends' : ['Core','Maths','Scene','AppCore','Renderer','Launch','Runtime'],
+    'Depends' : ['Core','Maths','Scene','AppCore','Renderer','ShaderCompiler','Launch','Runtime'],
 }

@@ -1,41 +1,71 @@
+/**
+ * @file BloomExtract.frag
+ * @brief Extracts bloom contribution from an HDR color.
+ */
+
 #version 460 core
+#include "PostProcessCommon.glsl"
 
-layout(binding = 0) uniform sampler2D uAccumTex;
-layout(std140, binding = 0) uniform UniformBlock0
+layout( binding = 0 ) uniform sampler2D AccumTexture;
+
+/** INFO: Minimum luminance threshold before a pixel contributes to bloom */
+const float BloomThreshold = 1.35;
+
+/**
+ * @brief Extracts bloom contribution from an HDR color.
+ *
+ * NOTE: Uses a soft knee based on luminance to avoid harsh transitions.
+ */
+vec3 ExtractBloom( vec3 InHdrColor )
 {
-    vec4 uSampleCount;
-};
+    /** Per-channel maximum luminance */
+    float Luminance = max( InHdrColor.r, max( InHdrColor.g, InHdrColor.b ) );
 
-out vec4 fragColor;
+    /** Smooth transition around the bloom threshold */
+    float SoftKnee  = smoothstep( BloomThreshold * 0.65, BloomThreshold * 1.6, Luminance );
 
-const float EXPOSURE = 1.15;
-const float BLOOM_THRESHOLD = 1.35;
+    /** Excess luminance above the threshold, scaled by soft knee */
+    vec3 Excess     = max( vec3( 0.0 ), InHdrColor - vec3( BloomThreshold ) ) * SoftKnee;
 
-vec3 extractBloom(vec3 hdr)
-{
-    float lum = max(hdr.r, max(hdr.g, hdr.b));
-    float soft = smoothstep(BLOOM_THRESHOLD * 0.65, BLOOM_THRESHOLD * 1.6, lum);
-    vec3 excess = max(vec3(0.0), hdr - vec3(BLOOM_THRESHOLD)) * soft;
-    return min(excess, vec3(9.0));
+    /** Clamp to prevent fireflies and numerical instability */
+    return min( Excess, vec3( 9.0 ) );
 }
 
 void main()
 {
-    ivec2 fullSize = textureSize(uAccumTex, 0);
-    ivec2 bloomSize = max(ivec2(1), fullSize / 4);
-    vec2 uv = gl_FragCoord.xy / vec2(bloomSize);
-    ivec2 basePix = clamp(ivec2(uv * vec2(fullSize)), ivec2(0), fullSize - ivec2(1));
-    float invSamples = 1.0 / float(max(uint(uSampleCount.x), 1u));
+    /** INFO: Full resolution of the HDR input texture */
+    ivec2 FullSize   = textureSize( AccumTexture, 0 );
 
-    vec3 sum = vec3(0.0);
-    for (int dy = 0; dy <= 1; dy++)
+    /** INFO: Bloom is computed at 1/4 resolution */
+    ivec2 BloomSize  = max( ivec2( 1 ), FullSize / 4 );
+
+    /** INFO: Map current fragment to normalized UV in bloom space */
+    vec2 Uv          = gl_FragCoord.xy / vec2( BloomSize );
+
+    /** INFO: Convert UV to base texel coordinate in full-resolution space */
+    ivec2 BasePixel  = MapUvToTexel( Uv, FullSize );
+
+    /** INFO: Precompute inverse sample count from uniform values */
+    float InvSamples = ComputeInvSampleCount( Values.x );
+
+    /** INFO: Accumulated bloom color */
+    vec3 Sum = vec3( 0.0 );
+
+    /** INFO: Sample a 2x2 neighborhood with offset to reduce aliasing */
+    for ( int Dy = 0; Dy <= 1; ++Dy )
     {
-        for (int dx = 0; dx <= 1; dx++)
+
+        for ( int Dx = 0; Dx <= 1; ++Dx )
         {
-            ivec2 p = clamp(basePix + ivec2(dx * 2 - 1, dy * 2 - 1), ivec2(0), fullSize - ivec2(1));
-            vec3 hdr = texelFetch(uAccumTex, p, 0).rgb * invSamples * EXPOSURE;
-            sum += extractBloom(hdr);
+            /** Offset pattern: (-1,-1), (1,-1), (-1,1), (1,1) */
+            ivec2 Pixel = ClampTexel(BasePixel + ivec2(Dx * 2 - 1, Dy * 2 - 1), FullSize);
+
+            /** Fetch exposed HDR color and extract bloom contribution */
+            Sum += ExtractBloom( FetchExposedHdr( AccumTexture, Pixel, InvSamples ) );
         }
+
     }
-    fragColor = vec4(sum * 0.25, 1.0);
+
+    /** INFO: Average the 4 samples and output final bloom color */
+    OutColor = vec4( Sum * 0.25, 1.0 );
 }
