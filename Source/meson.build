@@ -21,4 +21,5 @@ ModuleDefinition = {
     'Private' : 'Private',
     'Public' : 'Public',
     'Depends' : ['Core','Maths','Scene','AppCore','Renderer','ShaderCompiler','Launch','Runtime'],
+    'ExtraCppArgs' : ['-DLUMINA_SHADER_INSTALL_DIR="' + (get_option('prefix') / LuminaShaderInstallDir) + '"'],
 }

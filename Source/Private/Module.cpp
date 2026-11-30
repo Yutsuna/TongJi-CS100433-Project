@@ -3,8 +3,8 @@
  * @brief Lumina composition root: world, orbital camera subscribers and render session.
  */
 
-#include <LuminaLog.hpp>
 #include <LuminaError.hpp>
+#include <LuminaLog.hpp>
 #include <LuminaModule.hpp>
 
 #include <Presentation/WindowTitle.hpp>
