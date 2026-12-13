@@ -5,67 +5,7 @@
 
 #include <Lumina/LuminaActions.hpp>
 #include <Lumina/LuminaGameModule.hpp>
-
-namespace
-{
-
-/**
- * @struct FProp
- * @brief Scene content only: a primitive, a surface, a position. No light, no sky, no shader.
- */
-struct FProp final
-{
-    Lumen::FPrimitiveDesc Primitive;
-    Lumen::FSurfaceDesc Surface;
-    Lumen::Maths::FVec3f Position;
-};
-
-constexpr FProp Props[] = {
-    /* Ground: rough diffuse. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Plane, .Size = { 40.0F, 0.0F, 40.0F } },
-        .Surface   = { .BaseColor = { 0.55F, 0.55F, 0.55F }, .Roughness = 0.9F },
-        .Position  = { 0.0F, 0.0F, 0.0F },
-    },
-    /* Gold: smooth conductor. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Sphere, .Size = { 1.0F, 1.0F, 1.0F } },
-        .Surface   = { .BaseColor = { 1.0F, 0.78F, 0.34F }, .Metallic = 1.0F, .Roughness = 0.15F },
-        .Position  = { -3.0F, 0.5F, 0.0F },
-    },
-    /* Glass: refraction and caustics. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Sphere, .Size = { 1.0F, 1.0F, 1.0F } },
-        .Surface   = { .BaseColor = { 1.0F, 1.0F, 1.0F }, .Roughness = 0.0F, .Transmission = 1.0F, .IOR = 1.5F },
-        .Position  = { -1.8F, 0.5F, 0.0F },
-    },
-    /* Red plastic: diffuse base, clearcoat reflection. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Sphere, .Size = { 1.0F, 1.0F, 1.0F } },
-        .Surface   = { .BaseColor = { 0.8F, 0.05F, 0.05F }, .Roughness = 0.35F, .Clearcoat = 1.0F },
-        .Position  = { -0.6F, 0.5F, 0.0F },
-    },
-    /* Copper: rough conductor. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Cylinder, .Size = { 1.0F, 1.0F, 1.0F } },
-        .Surface   = { .BaseColor = { 0.95F, 0.64F, 0.54F }, .Metallic = 1.0F, .Roughness = 0.35F },
-        .Position  = { 0.6F, 0.5F, 0.0F },
-    },
-    /* Mirror: perfect specular. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Box, .Size = { 1.0F, 1.0F, 1.0F } },
-        .Surface   = { .BaseColor = { 0.95F, 0.95F, 0.95F }, .Metallic = 1.0F, .Roughness = 0.0F },
-        .Position  = { 1.8F, 0.5F, 0.0F },
-    },
-    /* Emitter: sampled as an area light by the integrator. */
-    {
-        .Primitive = { .Shape = Lumen::EPrimitiveShape::Sphere, .Size = { 0.5F, 0.5F, 0.5F } },
-        .Surface   = { .BaseColor = { 1.0F, 1.0F, 1.0F }, .Emission = { 1.0F, 0.55F, 0.2F }, .EmissionStrength = 12.0F },
-        .Position  = { 3.0F, 0.25F, 0.0F },
-    },
-};
-
-} // namespace
+#include <Lumina/LuminaProps.hpp>
 
 /**
  * Public
