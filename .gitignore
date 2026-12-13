@@ -5,8 +5,9 @@ cache/
 .zed/
 .win-env/
 Build/
+Build-Release/
+Build-TSAN/
 __pycache__/
 result
 compile_commands.json
-Lumina
 .wraplock
