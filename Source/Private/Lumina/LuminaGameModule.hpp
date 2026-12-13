@@ -15,8 +15,13 @@ namespace Lumen
 
         class FLuminaGameModule final : public Runtime::FEngineModule
         {
+        public:
 
             using FEngineModule::FEngineModule;
+
+        protected:
+
+            [[nodiscard]] Runtime::TRuntimeResult<void> OnStartImpl () noexcept override;
 
         };
 
