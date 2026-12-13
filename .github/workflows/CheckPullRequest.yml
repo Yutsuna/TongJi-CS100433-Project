@@ -37,4 +37,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_API_URL: ${{ github.api_url }}
-        run: python Scripts/CI/CheckPullRequest.py
+        run: python ThirdParty/LumenEngine/Scripts/CI/CheckPullRequest.py
