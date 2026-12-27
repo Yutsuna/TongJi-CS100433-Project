@@ -1,11 +1,10 @@
 /**
  * @file LuminaGameModule.cpp
- * @brief Scene composition and input to engine translation.
+ * @brief Scene composition and input-to-engine translation.
  */
 
 #include <Lumina/LuminaActions.hpp>
 #include <Lumina/LuminaGameModule.hpp>
-#include <Lumina/LuminaProps.hpp>
 
 /**
  * Public
@@ -21,17 +20,27 @@ Lumen::Runtime::TRuntimeResult<void> Lumen::Lumina::FLuminaGameModule::OnStartIm
     LUMEN_EXPECT_INTO( World, CallService( Topics::World::Create, FWorldDesc{} ) );
 
     /**
+     * INFO: Open it to the mods, which find it by this name and populate it as guests.
+     */
+    const FWorldShare WorldShare = { .Name = "Main", .World = World };
+    LUMEN_TRY( RegisterWithProvider( Topics::World::Share, WorldShare, Topics::World::UnregisterOwner,
+                                     Runtime::EBusTopicNeed::Required ) );
+
+    /**
      * INFO: Create the Camera.
      */
 
-    const FOrbitDesc OrbitDesc = {
+    const FOrbitDesc OrbitDesc{
         .World        = World,
-        .InitialState = { .Distance = 9.F, .Target = Maths::FVec3f{ 0.F } },
+        .InitialState = { .Distance = 9.0F, .Target = Maths::FVec3f{ 0.0F, 0.8F, 0.0F } },
     };
     LUMEN_EXPECT_INTO( Orbit, CallService( Topics::Orbit::Create, OrbitDesc ) );
 
     /**
-     * INFO: Create the Environment.
+     * INFO: Create the Environment. Sky, sun (direction, colour and angular size derived from time and
+     *       location) and the analytic cloud layer are engine-owned: only the intent is described here.
+     *       Every field has an engine default, so FEnvironmentDesc{ .World = World } is already a valid
+     *       daylight scene.
      */
 
     const FEnvironmentDesc EnvironmentDesc{
@@ -42,42 +51,23 @@ Lumen::Runtime::TRuntimeResult<void> Lumen::Lumina::FLuminaGameModule::OnStartIm
     LUMEN_EXPECT_INTO( Environment, CallService( Topics::Environment::Create, EnvironmentDesc ) );
 
     /**
-     * INFO: Create the props.
+     * INFO: The props are spawned by the LuminaProps mod at the first frame.
+     *       Open the Render Session once that mod haas loaded so its geometries are replayed into the initial session upload
+     *       instead of going through dynamic mid-session geometry uploads.
      */
 
-    for ( const FProp &Prop : Props )
-    {
-        LUMEN_EXPECT( Geometry, CallService( Topics::Renderer::CreatePrimitive, Prop.Primitive ) );
-        FMaterialDesc MaterialDesc = { .Shader = {}, .Surface = TOptional<FSurfaceDesc>{ Prop.Surface } };
-        LUMEN_EXPECT( Material, CallService( Topics::Renderer::CreateMaterial, std::move( MaterialDesc ) ) );
-
-        const FSpawnDesc SpawnDesc{
-            .Transform = Maths::FMat4x4f::Translate( Prop.Position ),
-            .Mesh      = TOptional<FMeshAttachment>{ FMeshAttachment{ .Geometry = Geometry, .Material = Material } },
-        };
-        LUMEN_TRY( World.Spawn<AStaticActor>( SpawnDesc ) );
-    }
-
-    /**
-     * INFO: Open the Render Session in path tracing mode.
-     */
-
-    const FRenderSessionDesc SessionDesc = {
-        .World       = World,
-        .Technique   = ERenderTechnique::PathTracing,
-        .PathTracing = { .MaxBounces = 8U, .TargetSamples = 2048U },
-    };
-
-    LUMEN_EXPECT_INTO( Session, CallService( Topics::Renderer::OpenSession, SessionDesc ) );
+    Subscribe( Topics::Engine::ModuleAttached, this, &FLuminaGameModule::OnModuleAttached, Runtime::EBusTopicNeed::Optional );
+    Subscribe( Topics::Engine::ModuleAttachFailed, this, &FLuminaGameModule::OnModuleAttachFailed,
+               Runtime::EBusTopicNeed::Optional );
 
     /**
      * INFO: Subscribing to input actions.
      */
 
-    LUMEN_TRY( Subscribe( Topics::Lumina::Action::Atmosphere, this, &FLuminaGameModule::OnAtmosphereInput ) );
-    LUMEN_TRY( Subscribe( Topics::Lumina::Action::Reset, this, &FLuminaGameModule::OnResetInput ) );
+    LUMEN_TRY( Subscribe( Topics::Action::Atmosphere, this, &FLuminaGameModule::OnAtmosphereInput ) );
+    LUMEN_TRY( Subscribe( Topics::Action::Reset, this, &FLuminaGameModule::OnResetInput ) );
 
-    LUMEN_LOG_DISPLAY( Log, "Lumina ready." );
+    LUMEN_LOG_DISPLAY( Log, "Path tracing ready." );
     return {};
 }
 
@@ -90,10 +80,11 @@ void Lumen::Lumina::FLuminaGameModule::OnAtmosphereInput ( const FInputAxis2D &I
     /**
      * INFO: Axes are held state (publishes on change only): the provider integrates these rates per frame.
      */
-
-    Send( Topics::Environment::Drive, FEnvironmentDriveRequest{ .Target                 = FEnvironmentRef{ Environment },
-                                                                .TimeRateHoursPerSecond = InAxis.X * 2.0F,
-                                                                .CloudRatePerSecond     = InAxis.Y * 0.5F } );
+    Send( Topics::Environment::Drive, FEnvironmentDriveRequest{
+                                          .Target                 = FEnvironmentRef{ Environment },
+                                          .TimeRateHoursPerSecond = InAxis.X * 2.0F,
+                                          .CloudRatePerSecond     = InAxis.Y * 0.5F,
+                                      } );
 }
 
 /* */
@@ -102,6 +93,55 @@ void Lumen::Lumina::FLuminaGameModule::OnResetInput () noexcept
 {
     Send( Topics::Orbit::Reset, FOrbitResetRequest{ .Target = FOrbitRef{ Orbit } } );
     Send( Topics::Environment::Reset, FEnvironmentResetRequest{ .Target = FEnvironmentRef{ Environment } } );
+}
+
+/* */
+
+void Lumen::Lumina::FLuminaGameModule::OnModuleAttached ( const FEngineModuleRef &InModule ) noexcept
+{
+    if ( InModule.Name == "Mod.LuminaProps" )
+    {
+        OpenRenderSession();
+    }
+}
+
+/* */
+
+void Lumen::Lumina::FLuminaGameModule::OnModuleAttachFailed ( const FEngineModuleFailure &InFailure ) noexcept
+{
+    if ( InFailure.Name == "Mod.LuminaProps" )
+    {
+        LUMEN_LOG_WARNING( Log, "LuminaProps mod failed to load ({}); opening render session without it.",
+                           InFailure.Error.Message );
+        OpenRenderSession();
+    }
+}
+
+/* */
+
+void Lumen::Lumina::FLuminaGameModule::OpenRenderSession () noexcept
+{
+    if ( Session.IsActive() )
+    {
+        return;
+    }
+
+    /**
+     * INFO: Starts path traced; the console switches between the two with Lumen.Renderer.SetTechnique.
+     *       No settings of its own: the configured ones apply.
+     */
+    const FRenderSessionDesc SessionDesc = {
+        .World             = World,
+        .Technique         = ERenderTechnique::PathTracing,
+        .AllowedTechniques = ERenderTechniqueMask::Raster | ERenderTechniqueMask::PathTracing,
+    };
+    auto Opened = CallService( Topics::Renderer::OpenSession, SessionDesc );
+    if ( Opened )
+    {
+        Session = std::move( *Opened );
+        return;
+    }
+    LUMEN_LOG_WARNING( Log, "Could not open render session: {}", Opened.Error().Message );
 }
 
 /* */

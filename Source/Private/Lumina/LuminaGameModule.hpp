@@ -31,6 +31,9 @@ namespace Lumina
 
         void OnAtmosphereInput ( const FInputAxis2D &InAxis ) noexcept;
         void OnResetInput () noexcept;
+        void OnModuleAttached ( const FEngineModuleRef &InModule ) noexcept;
+        void OnModuleAttachFailed ( const FEngineModuleFailure &InFailure ) noexcept;
+        void OpenRenderSession () noexcept;
 
     private:
 
